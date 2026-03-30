@@ -1,0 +1,175 @@
+'use client'
+
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { useAuth } from '@/hooks/useAuth'
+
+interface Message {
+  uri: string; channelUri: string; authorDid: string
+  text: string; replyTo: string | null; createdAt: string
+}
+
+interface Props {
+  channelUri: string
+  channelName: string
+}
+
+// Simple profile cache
+const profileCache: Record<string, string> = {}
+
+function useDisplayName(did: string) {
+  const [name, setName] = useState(profileCache[did] ?? did)
+  useEffect(() => {
+    if (profileCache[did]) { setName(profileCache[did]); return }
+    // Use the handle portion of the DID as a fallback — real profile fetch would go here
+    const short = did.replace('did:plc:', '').slice(0, 8)
+    profileCache[did] = short
+    setName(short)
+  }, [did])
+  return name
+}
+
+function MessageRow({ msg, isOwn }: { msg: Message; isOwn: boolean }) {
+  const displayName = useDisplayName(msg.authorDid)
+  const time = new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+
+  return (
+    <div className="flex items-start gap-3 px-4 py-1 hover:bg-white/5 group">
+      <div
+        className="flex-shrink-0 flex items-center justify-center rounded-full text-sm font-bold mt-0.5"
+        style={{ width: 40, height: 40, background: isOwn ? '#5865f2' : '#404249', color: '#fff' }}
+      >
+        {displayName[0]?.toUpperCase() ?? '?'}
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-baseline gap-2">
+          <span className="font-semibold text-sm text-white">{displayName}</span>
+          <span className="text-xs" style={{ color: '#87898c' }}>{time}</span>
+        </div>
+        <p className="text-sm break-words" style={{ color: '#dbdee1' }}>{msg.text}</p>
+      </div>
+    </div>
+  )
+}
+
+export function MessageView({ channelUri, channelName }: Props) {
+  const { user } = useAuth()
+  const [messages, setMessages] = useState<Message[]>([])
+  const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const bottomRef = useRef<HTMLDivElement>(null)
+  const lastCountRef = useRef(0)
+
+  const fetchMessages = useCallback(async () => {
+    const res = await fetch(`/api/messages?channelUri=${encodeURIComponent(channelUri)}`)
+    const data: Message[] = await res.json()
+    setMessages(data)
+    if (data.length !== lastCountRef.current) {
+      lastCountRef.current = data.length
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+    }
+  }, [channelUri])
+
+  useEffect(() => {
+    lastCountRef.current = 0
+    setMessages([])
+    fetchMessages()
+  }, [channelUri])
+
+  // Polling for real-time updates (task #7)
+  useEffect(() => {
+    const interval = setInterval(fetchMessages, 3000)
+    return () => clearInterval(interval)
+  }, [fetchMessages])
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!text.trim() || sending) return
+    setSending(true)
+    const optimistic: Message = {
+      uri: `local-${Date.now()}`,
+      channelUri,
+      authorDid: user!.did,
+      text: text.trim(),
+      replyTo: null,
+      createdAt: new Date().toISOString(),
+    }
+    setMessages(prev => [...prev, optimistic])
+    setText('')
+    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50)
+    try {
+      await fetch('/api/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channelUri, text: optimistic.text }),
+      })
+      fetchMessages()
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      send(e as unknown as React.FormEvent)
+    }
+  }
+
+  return (
+    <div className="flex flex-col h-full" style={{ background: '#313338' }}>
+      {/* Channel header */}
+      <div
+        className="flex items-center gap-2 px-4 py-3 border-b flex-shrink-0"
+        style={{ borderColor: '#1e1f22' }}
+      >
+        <span className="text-xl" style={{ color: '#87898c' }}>#</span>
+        <span className="font-semibold text-white">{channelName}</span>
+      </div>
+
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto py-2">
+        {messages.length === 0 && (
+          <div className="flex flex-col items-center justify-center h-full text-center px-8">
+            <div className="text-5xl mb-3">#</div>
+            <h3 className="text-xl font-bold text-white mb-1">Welcome to #{channelName}!</h3>
+            <p className="text-sm" style={{ color: '#87898c' }}>This is the start of the channel. Messages are stored on the AT Protocol.</p>
+          </div>
+        )}
+        {messages.map(msg => (
+          <MessageRow key={msg.uri} msg={msg} isOwn={msg.authorDid === user?.did} />
+        ))}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* Input */}
+      <div className="px-4 pb-6 pt-2 flex-shrink-0">
+        <form onSubmit={send}>
+          <div
+            className="flex items-center gap-2 px-4 py-3 rounded-lg"
+            style={{ background: '#383a40' }}
+          >
+            <textarea
+              value={text}
+              onChange={e => setText(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={`Message #${channelName}`}
+              rows={1}
+              className="flex-1 bg-transparent text-sm resize-none text-white placeholder-gray-500"
+              style={{ maxHeight: 200, overflowY: 'auto', lineHeight: '1.375' }}
+            />
+            <button
+              type="submit"
+              disabled={!text.trim() || sending}
+              className="flex-shrink-0 w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
+              style={{ background: text.trim() ? '#5865f2' : 'transparent' }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style={{ color: text.trim() ? '#fff' : '#87898c' }}>
+                <path d="M2 21l21-9L2 3v7l15 2-15 2z"/>
+              </svg>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}

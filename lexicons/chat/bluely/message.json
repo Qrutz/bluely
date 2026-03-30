@@ -1,0 +1,36 @@
+{
+  "lexicon": 1,
+  "id": "chat.bluely.message",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A message posted in a Bluely channel.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["channelUri", "text", "createdAt"],
+        "properties": {
+          "channelUri": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "AT URI of the chat.bluely.channel record this message was sent in"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "replyTo": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "AT URI of a chat.bluely.message this is replying to"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

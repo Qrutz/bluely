@@ -1,0 +1,26 @@
+{
+  "lexicon": 1,
+  "id": "chat.bluely.membership",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A user's membership in a Bluely server. Stored in the member's own repo.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["serverUri", "createdAt"],
+        "properties": {
+          "serverUri": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "AT URI of the chat.bluely.server record being joined"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

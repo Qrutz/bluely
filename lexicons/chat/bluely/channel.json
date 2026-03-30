@@ -1,0 +1,36 @@
+{
+  "lexicon": 1,
+  "id": "chat.bluely.channel",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A channel within a Bluely server.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["serverUri", "name", "createdAt"],
+        "properties": {
+          "serverUri": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "AT URI of the chat.bluely.server record this channel belongs to"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "description": "Channel name (no spaces, lowercase)"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

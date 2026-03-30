@@ -1,0 +1,37 @@
+{
+  "lexicon": 1,
+  "id": "chat.bluely.server",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A Bluely server (community/guild). Created by the owner in their own repo.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["name", "createdAt"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "description": "Display name of the server"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "Short description of the server"
+          },
+          "avatarEmoji": {
+            "type": "string",
+            "maxLength": 8,
+            "description": "Emoji used as server icon"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}
