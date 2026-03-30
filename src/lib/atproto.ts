@@ -5,6 +5,7 @@ const LEXICON = {
   CHANNEL: 'chat.bluely.channel',
   MESSAGE: 'chat.bluely.message',
   MEMBERSHIP: 'chat.bluely.membership',
+  DM: 'chat.bluely.directmessage',
 } as const
 
 // Build an authenticated agent from a stored session
@@ -94,6 +95,20 @@ export async function joinServer(agent: AtpAgent, serverUri: string) {
   return res.data
 }
 
+export async function sendDirectMessage(agent: AtpAgent, opts: { recipientDid: string; text: string }) {
+  const res = await agent.com.atproto.repo.createRecord({
+    repo: agent.session!.did,
+    collection: LEXICON.DM,
+    record: {
+      $type: LEXICON.DM,
+      recipientDid: opts.recipientDid,
+      text: opts.text,
+      createdAt: new Date().toISOString(),
+    },
+  })
+  return res.data
+}
+
 export async function leaveServer(agent: AtpAgent, membershipUri: string) {
   const url = new URL(membershipUri.replace('at://', 'https://'))
   const parts = url.pathname.split('/')
@@ -109,8 +124,8 @@ export async function leaveServer(agent: AtpAgent, membershipUri: string) {
 export async function crawlUserRepo(did: string, pds = 'https://bsky.social') {
   const agent = new AtpAgent({ service: pds })
   type RepoRecord = { uri: string; cid: string; value: unknown; did: string }
-  const results: { servers: RepoRecord[]; channels: RepoRecord[]; messages: RepoRecord[]; memberships: RepoRecord[] } = {
-    servers: [], channels: [], messages: [], memberships: []
+  const results: { servers: RepoRecord[]; channels: RepoRecord[]; messages: RepoRecord[]; memberships: RepoRecord[]; dms: RepoRecord[] } = {
+    servers: [], channels: [], messages: [], memberships: [], dms: []
   }
 
   for (const collection of Object.values(LEXICON)) {
@@ -127,6 +142,7 @@ export async function crawlUserRepo(did: string, pds = 'https://bsky.social') {
       else if (collection === LEXICON.CHANNEL) results.channels.push(...records)
       else if (collection === LEXICON.MESSAGE) results.messages.push(...records)
       else if (collection === LEXICON.MEMBERSHIP) results.memberships.push(...records)
+      else if (collection === LEXICON.DM) results.dms.push(...records)
       cursor = res.data.cursor
     } while (cursor)
   }

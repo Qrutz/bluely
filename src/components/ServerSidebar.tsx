@@ -11,9 +11,11 @@ interface Server {
 interface Props {
   selectedServerUri: string | null
   onSelectServer: (uri: string) => void
+  dmMode: boolean
+  onSelectDM: () => void
 }
 
-export function ServerSidebar({ selectedServerUri, onSelectServer }: Props) {
+export function ServerSidebar({ selectedServerUri, onSelectServer, dmMode, onSelectDM }: Props) {
   const { user, logout } = useAuth()
   const [servers, setServers] = useState<Server[]>([])
   const [allServers, setAllServers] = useState<Server[]>([])
@@ -23,6 +25,9 @@ export function ServerSidebar({ selectedServerUri, onSelectServer }: Props) {
   const [newServerEmoji, setNewServerEmoji] = useState('')
   const [newServerDesc, setNewServerDesc] = useState('')
   const [creating, setCreating] = useState(false)
+  const [findHandle, setFindHandle] = useState('')
+  const [finding, setFinding] = useState(false)
+  const [findError, setFindError] = useState('')
 
   useEffect(() => {
     if (user) {
@@ -71,8 +76,47 @@ export function ServerSidebar({ selectedServerUri, onSelectServer }: Props) {
     fetchMyServers()
   }
 
+  const findByHandle = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const handle = findHandle.trim().replace(/^@/, '')
+    if (!handle) return
+    setFinding(true)
+    setFindError('')
+    try {
+      const res = await fetch(`https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(handle)}`)
+      if (!res.ok) { setFindError('Handle not found'); return }
+      const { did } = await res.json()
+      await fetch('/api/index', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ did }) })
+      const updated = await fetch('/api/servers')
+      setAllServers(await updated.json())
+      setFindHandle('')
+    } catch {
+      setFindError('Something went wrong')
+    } finally {
+      setFinding(false)
+    }
+  }
+
   return (
     <div className="flex flex-col items-center py-3 gap-2 overflow-y-auto" style={{ width: 72, background: '#1e1f22' }}>
+      {/* DM / Home button */}
+      <button
+        onClick={onSelectDM}
+        title="Direct Messages"
+        className="flex items-center justify-center text-xl transition-all"
+        style={{
+          width: 48, height: 48,
+          borderRadius: dmMode ? 16 : 24,
+          background: dmMode ? '#5865f2' : '#313338',
+          color: dmMode ? '#fff' : '#b5bac1',
+          transition: 'border-radius 0.15s, background 0.15s',
+        }}
+      >
+        💬
+      </button>
+
+      <div style={{ width: 32, height: 1, background: '#35373c', margin: '2px 0' }} />
+
       {/* My servers */}
       {servers.map(s => (
         <ServerIcon
@@ -166,9 +210,27 @@ export function ServerSidebar({ selectedServerUri, onSelectServer }: Props) {
       {/* Discover modal */}
       {showDiscover && (
         <Modal onClose={() => setShowDiscover(false)} title="Discover Servers">
-          <div className="space-y-2 max-h-80 overflow-y-auto">
+          <form onSubmit={findByHandle} className="flex gap-2 mb-3">
+            <input
+              value={findHandle}
+              onChange={e => setFindHandle(e.target.value)}
+              placeholder="Find by Bluesky handle (e.g. alice.bsky.social)"
+              className="flex-1 px-3 py-2 rounded text-white text-sm"
+              style={{ background: '#1e1f22' }}
+            />
+            <button
+              type="submit"
+              disabled={finding || !findHandle.trim()}
+              className="px-3 py-2 rounded text-xs font-semibold text-white disabled:opacity-50"
+              style={{ background: '#5865f2' }}
+            >
+              {finding ? '...' : 'Find'}
+            </button>
+          </form>
+          {findError && <p className="text-xs mb-2" style={{ color: '#ed4245' }}>{findError}</p>}
+          <div className="space-y-2 max-h-72 overflow-y-auto">
             {allServers.length === 0 && (
-              <p className="text-sm text-center" style={{ color: '#87898c' }}>No servers yet</p>
+              <p className="text-sm text-center" style={{ color: '#87898c' }}>No servers yet — try finding a user above</p>
             )}
             {allServers.map(s => (
               <div key={s.uri} className="flex items-center gap-3 p-2 rounded" style={{ background: '#1e1f22' }}>

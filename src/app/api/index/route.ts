@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { crawlUserRepo } from '@/lib/atproto'
-import { upsertServer, upsertChannel, upsertMessage, upsertMembership } from '@/lib/db'
+import { upsertServer, upsertChannel, upsertMessage, upsertMembership, upsertDirectMessage } from '@/lib/db'
 
 // Public endpoint to index any user's repo into our AppView.
 // Call with ?did=did:plc:xxx to crawl that user's Bluely records.
@@ -27,6 +27,11 @@ export async function POST(req: NextRequest) {
   for (const r of data.memberships) {
     const v = r.value as any
     try { upsertMembership({ uri: r.uri, serverUri: v.serverUri, memberDid: did, createdAt: v.createdAt }); indexed++ } catch {}
+  }
+
+  for (const r of data.dms) {
+    const v = r.value as any
+    try { upsertDirectMessage({ uri: r.uri, senderDid: did, recipientDid: v.recipientDid, text: v.text, createdAt: v.createdAt }); indexed++ } catch {}
   }
 
   return NextResponse.json({ ok: true, indexed })

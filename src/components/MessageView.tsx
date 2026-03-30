@@ -13,27 +13,43 @@ interface Props {
   channelName: string
 }
 
-// Simple profile cache
+// Simple profile cache: did -> "displayName (handle)" or "handle"
 const profileCache: Record<string, string> = {}
 
 function useDisplayName(did: string) {
-  const [name, setName] = useState(profileCache[did] ?? did)
+  const [name, setName] = useState(profileCache[did] ?? did.replace('did:plc:', '').slice(0, 8))
   useEffect(() => {
     if (profileCache[did]) { setName(profileCache[did]); return }
-    // Use the handle portion of the DID as a fallback — real profile fetch would go here
-    const short = did.replace('did:plc:', '').slice(0, 8)
-    profileCache[did] = short
-    setName(short)
+    fetch(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(did)}`)
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (!data) return
+        const label = data.displayName ? `${data.displayName} (@${data.handle})` : `@${data.handle}`
+        profileCache[did] = label
+        setName(label)
+      })
+      .catch(() => {})
   }, [did])
   return name
 }
 
-function MessageRow({ msg, isOwn }: { msg: Message; isOwn: boolean }) {
+function MessageRow({ msg, isOwn, grouped }: { msg: Message; isOwn: boolean; grouped: boolean }) {
   const displayName = useDisplayName(msg.authorDid)
   const time = new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
+  if (grouped) {
+    return (
+      <div className="flex items-start gap-3 px-4 py-0.5 hover:bg-white/5 group">
+        <div style={{ width: 40, flexShrink: 0 }}>
+          <span className="text-xs opacity-0 group-hover:opacity-40 select-none" style={{ color: '#87898c', fontSize: 10 }}>{time}</span>
+        </div>
+        <p className="text-sm break-words" style={{ color: '#dbdee1' }}>{msg.text}</p>
+      </div>
+    )
+  }
+
   return (
-    <div className="flex items-start gap-3 px-4 py-1 hover:bg-white/5 group">
+    <div className="flex items-start gap-3 px-4 pt-3 pb-0.5 hover:bg-white/5 group">
       <div
         className="flex-shrink-0 flex items-center justify-center rounded-full text-sm font-bold mt-0.5"
         style={{ width: 40, height: 40, background: isOwn ? '#5865f2' : '#404249', color: '#fff' }}
@@ -135,9 +151,12 @@ export function MessageView({ channelUri, channelName }: Props) {
             <p className="text-sm" style={{ color: '#87898c' }}>This is the start of the channel. Messages are stored on the AT Protocol.</p>
           </div>
         )}
-        {messages.map(msg => (
-          <MessageRow key={msg.uri} msg={msg} isOwn={msg.authorDid === user?.did} />
-        ))}
+        {messages.map((msg, i) => {
+          const prev = messages[i - 1]
+          const grouped = !!prev && prev.authorDid === msg.authorDid &&
+            new Date(msg.createdAt).getTime() - new Date(prev.createdAt).getTime() < 5 * 60 * 1000
+          return <MessageRow key={msg.uri} msg={msg} isOwn={msg.authorDid === user?.did} grouped={grouped} />
+        })}
         <div ref={bottomRef} />
       </div>
 

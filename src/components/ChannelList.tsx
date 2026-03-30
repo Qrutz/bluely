@@ -17,7 +17,7 @@ interface Props {
 }
 
 export function ChannelList({ serverUri, selectedChannelUri, onSelectChannel }: Props) {
-  const { user } = useAuth()
+  const { user, logout } = useAuth()
   const [server, setServer] = useState<Server | null>(null)
   const [channels, setChannels] = useState<Channel[]>([])
   const [showCreate, setShowCreate] = useState(false)
@@ -126,7 +126,12 @@ export function ChannelList({ serverUri, selectedChannelUri, onSelectChannel }: 
         >
           {user?.handle?.[0]?.toUpperCase() ?? '?'}
         </div>
-        <span className="truncate font-medium text-white text-xs">{user?.handle}</span>
+        <span className="flex-1 truncate font-medium text-white text-xs">{user?.handle}</span>
+        <button onClick={logout} title="Sign out" className="text-xs hover:text-white" style={{ color: '#87898c' }}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
+          </svg>
+        </button>
       </div>
 
       {/* Create channel modal */}

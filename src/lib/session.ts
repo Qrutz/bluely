@@ -20,7 +20,7 @@ export async function createSessionCookie(data: AtpSessionData) {
   const cookieStore = await cookies()
   cookieStore.set(COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: process.env.SECURE_COOKIES === 'true',
     sameSite: 'lax',
     maxAge: 60 * 60 * 24 * 30,
     path: '/',

@@ -56,10 +56,20 @@ function migrate(db: Database.Database) {
       UNIQUE(serverUri, memberDid)
     );
 
+    CREATE TABLE IF NOT EXISTS direct_messages (
+      uri          TEXT PRIMARY KEY,
+      senderDid    TEXT NOT NULL,
+      recipientDid TEXT NOT NULL,
+      text         TEXT NOT NULL,
+      createdAt    TEXT NOT NULL,
+      indexedAt    TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_channels_server ON channels(serverUri);
     CREATE INDEX IF NOT EXISTS idx_messages_channel ON messages(channelUri, createdAt);
     CREATE INDEX IF NOT EXISTS idx_memberships_server ON memberships(serverUri);
     CREATE INDEX IF NOT EXISTS idx_memberships_member ON memberships(memberDid);
+    CREATE INDEX IF NOT EXISTS idx_dm_parties ON direct_messages(senderDid, recipientDid, createdAt);
   `)
 }
 
@@ -162,6 +172,47 @@ export function getMemberCount(serverUri: string): number {
   return row.count
 }
 
+// ---- direct messages ----
+
+export function upsertDirectMessage(m: {
+  uri: string; senderDid: string; recipientDid: string; text: string; createdAt: string
+}) {
+  getDb().prepare(`
+    INSERT INTO direct_messages (uri, senderDid, recipientDid, text, createdAt, indexedAt)
+    VALUES (@uri, @senderDid, @recipientDid, @text, @createdAt, @indexedAt)
+    ON CONFLICT(uri) DO NOTHING
+  `).run({ ...m, indexedAt: new Date().toISOString() })
+}
+
+export function listDirectMessages(userA: string, userB: string, limit = 50) {
+  return (getDb().prepare(`
+    SELECT * FROM direct_messages
+    WHERE (senderDid = ? AND recipientDid = ?) OR (senderDid = ? AND recipientDid = ?)
+    ORDER BY createdAt DESC LIMIT ?
+  `).all(userA, userB, userB, userA, limit) as DirectMessageRow[]).reverse()
+}
+
+export function listDMConversations(myDid: string) {
+  return getDb().prepare(`
+    SELECT
+      CASE WHEN senderDid = ? THEN recipientDid ELSE senderDid END as otherDid,
+      text as lastMessage,
+      MAX(createdAt) as lastAt
+    FROM direct_messages
+    WHERE senderDid = ? OR recipientDid = ?
+    GROUP BY otherDid
+    ORDER BY lastAt DESC
+  `).all(myDid, myDid, myDid) as { otherDid: string; lastMessage: string; lastAt: string }[]
+}
+
+// ---- members ----
+
+export function listMembers(serverUri: string) {
+  return getDb().prepare(
+    'SELECT * FROM memberships WHERE serverUri = ? ORDER BY createdAt ASC'
+  ).all(serverUri) as MembershipRow[]
+}
+
 // ---- types ----
 
 export interface ServerRow {
@@ -185,4 +236,9 @@ export interface MessageRow {
 export interface MembershipRow {
   uri: string; serverUri: string; memberDid: string
   createdAt: string; indexedAt: string
+}
+
+export interface DirectMessageRow {
+  uri: string; senderDid: string; recipientDid: string
+  text: string; createdAt: string; indexedAt: string
 }

@@ -7,6 +7,9 @@ import { LoginPage } from '@/components/LoginPage'
 import { ServerSidebar } from '@/components/ServerSidebar'
 import { ChannelList } from '@/components/ChannelList'
 import { MessageView } from '@/components/MessageView'
+import { MembersSidebar } from '@/components/MembersSidebar'
+import { DMPanel } from '@/components/DMPanel'
+import { DMView } from '@/components/DMView'
 import { WelcomeScreen } from '@/components/WelcomeScreen'
 
 function App() {
@@ -14,6 +17,9 @@ function App() {
   const [selectedServerUri, setSelectedServerUri] = useState<string | null>(null)
   const [selectedChannelUri, setSelectedChannelUri] = useState<string | null>(null)
   const [selectedChannelName, setSelectedChannelName] = useState<string>('')
+  const [dmMode, setDmMode] = useState(false)
+  const [selectedDMDid, setSelectedDMDid] = useState<string | null>(null)
+  const [selectedDMHandle, setSelectedDMHandle] = useState<string>('')
 
   if (loading) {
     return (
@@ -26,14 +32,21 @@ function App() {
   if (!user) return <LoginPage />
 
   const handleSelectServer = (uri: string) => {
+    setDmMode(false)
     setSelectedServerUri(uri)
     setSelectedChannelUri(null)
     setSelectedChannelName('')
   }
 
-  const handleSelectChannel = (uri: string, name: string) => {
-    setSelectedChannelUri(uri)
-    setSelectedChannelName(name)
+  const handleSelectDMMode = () => {
+    setDmMode(true)
+    setSelectedServerUri(null)
+    setSelectedChannelUri(null)
+  }
+
+  const handleSelectDM = (did: string, handle: string) => {
+    setSelectedDMDid(did)
+    setSelectedDMHandle(handle)
   }
 
   return (
@@ -41,24 +54,37 @@ function App() {
       <ServerSidebar
         selectedServerUri={selectedServerUri}
         onSelectServer={handleSelectServer}
+        dmMode={dmMode}
+        onSelectDM={handleSelectDMMode}
       />
 
-      {selectedServerUri ? (
+      {dmMode ? (
+        <>
+          <DMPanel selectedDid={selectedDMDid} onSelect={handleSelectDM} />
+          <div className="flex-1 min-w-0">
+            {selectedDMDid ? (
+              <DMView recipientDid={selectedDMDid} recipientHandle={selectedDMHandle} />
+            ) : (
+              <WelcomeScreen />
+            )}
+          </div>
+        </>
+      ) : selectedServerUri ? (
         <>
           <ChannelList
             serverUri={selectedServerUri}
             selectedChannelUri={selectedChannelUri}
-            onSelectChannel={handleSelectChannel}
+            onSelectChannel={(uri, name) => { setSelectedChannelUri(uri); setSelectedChannelName(name) }}
           />
-          <div className="flex-1 min-w-0">
-            {selectedChannelUri ? (
-              <MessageView
-                channelUri={selectedChannelUri}
-                channelName={selectedChannelName}
-              />
-            ) : (
-              <WelcomeScreen />
-            )}
+          <div className="flex-1 min-w-0 flex">
+            <div className="flex-1 min-w-0">
+              {selectedChannelUri ? (
+                <MessageView channelUri={selectedChannelUri} channelName={selectedChannelName} />
+              ) : (
+                <WelcomeScreen />
+              )}
+            </div>
+            {selectedChannelUri && <MembersSidebar serverUri={selectedServerUri} />}
           </div>
         </>
       ) : (

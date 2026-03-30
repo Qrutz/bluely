@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getSessionFromCookie } from '@/lib/session'
 import { agentFromSession, sendMessage } from '@/lib/atproto'
 import { upsertMessage, listMessages } from '@/lib/db'
+import { encryptText, decryptText } from '@/lib/crypto'
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
@@ -9,7 +10,8 @@ export async function GET(req: NextRequest) {
   if (!channelUri) return NextResponse.json({ error: 'channelUri required' }, { status: 400 })
 
   const limit = Math.min(Number(searchParams.get('limit') ?? 50), 100)
-  return NextResponse.json(listMessages(channelUri, limit))
+  const messages = listMessages(channelUri, limit).map(m => ({ ...m, text: decryptText(m.text) }))
+  return NextResponse.json(messages)
 }
 
 export async function POST(req: NextRequest) {
@@ -22,13 +24,14 @@ export async function POST(req: NextRequest) {
   }
 
   const agent = agentFromSession(session)
-  const record = await sendMessage(agent, { channelUri, text: text.trim(), replyTo })
+  const encrypted = encryptText(text.trim())
+  const record = await sendMessage(agent, { channelUri, text: encrypted, replyTo })
 
   upsertMessage({
     uri: record.uri,
     channelUri,
     authorDid: session.did,
-    text: text.trim(),
+    text: encrypted,
     replyTo,
     createdAt: new Date().toISOString(),
   })
